@@ -1,0 +1,190 @@
+#!/bin/bash
+# deck-hotspot: Start WiFi hotspot on a virtual AP interface
+# while keeping the existing WiFi connection alive.
+# Usage: sudo deck-hotspot start|stop|status
+
+set -euo pipefail
+
+AP_IFACE=ap0
+AP_IP=192.168.150.1
+SSID=deck-hotspot
+PASS=0530078778
+CHANNEL=6
+HOSTAPD_CONF=/tmp/hostapd-hotspot.conf
+DNSMASQ_CONF=/tmp/dnsmasq-hotspot.conf
+CERT=/home/deck/zero-rate-proxy/01-client-singbox/cert.pem
+KEY=/home/deck/zero-rate-proxy/01-client-singbox/key.pem
+
+write_configs() {
+    cat > "$HOSTAPD_CONF" <<EOF
+interface=$AP_IFACE
+ssid=$SSID
+hw_mode=g
+channel=$CHANNEL
+wmm_enabled=1
+auth_algs=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+wpa_pairwise=CCMP
+rsn_pairwise=CCMP
+wpa_passphrase=$PASS
+ieee80211n=1
+ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40][TX-STBC][RX-STBC1]
+require_ht=0
+EOF
+    # Block IPv6 on AP interface to prevent leaks
+    sysctl -w net.ipv6.conf.$AP_IFACE.disable_ipv6=1 > /dev/null 2>&1 || true
+    cat > "$DNSMASQ_CONF" <<EOF
+interface=$AP_IFACE
+bind-interfaces
+dhcp-range=${AP_IP%.1}.10,${AP_IP%.1}.100,255.255.255.0,12h
+dhcp-option=3,$AP_IP
+dhcp-option=6,$AP_IP
+# Block AAAA (IPv6) records — IPv6 is disabled, must not return them
+address=/::/
+EOF
+}
+
+get_wifi_channel() {
+    iw dev wlan0 link 2>/dev/null | grep -oP 'freq: \K[0-9.]+' | awk '{printf "%d", ($1-2407)/5}'
+}
+
+start() {
+    # Check if already running
+    if iw dev 2>/dev/null | grep -q "Interface $AP_IFACE"; then
+        echo "Hotspot already running on $AP_IFACE"
+        exit 0
+    fi
+
+    # Get current WiFi channel (must match for concurrent mode)
+    local ch
+    ch=$(get_wifi_channel)
+    if [ -n "$ch" ]; then
+        CHANNEL=$ch
+        echo "Using channel $CHANNEL (matching wlan0)"
+    fi
+
+    write_configs
+
+    # Create virtual AP interface
+    echo "Creating virtual AP interface $AP_IFACE..."
+    iw dev wlan0 interface add "$AP_IFACE" type __ap || {
+        echo "ERROR: Failed to create virtual interface"
+        exit 1
+    }
+
+    # Configure IP
+    ip link set "$AP_IFACE" up
+    ip addr add "$AP_IP/24" dev "$AP_IFACE"
+
+    # Enable IPv4 forwarding
+    sysctl -w net.ipv4.ip_forward=1 > /dev/null
+
+    # ── Stealth: disable IPv6 entirely to prevent bypass leaks ──
+    sysctl -w net.ipv6.conf.all.disable_ipv6=1 > /dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.default.disable_ipv6=1 > /dev/null 2>&1 || true
+    for _iface in $(ip -o link show | grep -oP '^\d+: \K[^:@]+'); do
+        [ "$_iface" != "lo" ] && sysctl -w "net.ipv6.conf.$_iface.disable_ipv6=1" > /dev/null 2>&1
+    done
+    ip6tables -A FORWARD -j DROP 2>/dev/null || true
+    ip6tables -A OUTPUT -j DROP 2>/dev/null || true
+
+    # ── Clean up stale MASQUERADE rules from previous interfaces ──
+    for _rule in $(iptables -t nat -L POSTROUTING -n --line-numbers 2>/dev/null | grep MASQUERADE | grep -v wlan0 | awk '{print $1}' | sort -rn); do
+        iptables -t nat -D POSTROUTING "$_rule" 2>/dev/null || true
+    done
+
+    # ── NAT rules — work with both direct WiFi and TUN (zero-rate tunnel) ──
+    # NAT only for direct wlan0 path (when TUN is not active)
+    iptables -t nat -A POSTROUTING -o wlan0 -j MASQUERADE
+    # Allow forwarded traffic from ap0 to ANY interface (wlan0 direct OR tun0 via sing-box)
+    iptables -A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+    iptables -A FORWARD -i "$AP_IFACE" -j ACCEPT
+
+    # ── Stealth: hide the extra hop so tethered clients are not detected ──
+    # Forwarded packets keep the client TTL minus one; rewrite to a uniform
+    # 64 so the carrier cannot tell the traffic passed through this hotspot.
+    # Only needed on the direct wlan0 path; TUN traffic reoriginates locally.
+    iptables -t mangle -A POSTROUTING -o wlan0 -j TTL --ttl-set 64
+    # Clamp TCP MSS so 1420-MTU paths do not depend on ICMP reaching clients
+    iptables -t mangle -A FORWARD -i "$AP_IFACE" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+
+    # Start dnsmasq
+    pkill dnsmasq 2>/dev/null || true
+    dnsmasq --conf-file="$DNSMASQ_CONF"
+
+    # ── Start DoT proxy on port 853 for Android/VR NetworkMonitor ──
+    # Android validates connectivity by connecting to gateway:853 (DNS-over-TLS)
+    # Without this, it marks the network as "limited" and blocks TCP
+    pkill -f "dot-proxy" 2>/dev/null || true
+    python3 /home/deck/.local/bin/dot-proxy "$AP_IP" "$CERT" "$KEY" &
+
+    # Start hostapd in background
+    hostapd "$HOSTAPD_CONF" &
+    local hpid=$!
+    sleep 2
+
+    if kill -0 "$hpid" 2>/dev/null; then
+        echo "Hotspot started: SSID=$SSID Channel=$CHANNEL"
+        echo "Connect to '$SSID' with password '$PASS'"
+        echo "hostapd PID: $hpid"
+    else
+        echo "ERROR: hostapd failed to start"
+        stop
+        exit 1
+    fi
+}
+
+stop() {
+    # Kill hostapd
+    pkill -f "hostapd $HOSTAPD_CONF" 2>/dev/null || true
+
+    # Kill dnsmasq
+    pkill -f "dnsmasq.*$DNSMASQ_CONF" 2>/dev/null || true
+
+    # Kill DoT proxy
+    pkill -f "dot-proxy" 2>/dev/null || true
+
+    # Remove NAT rules
+    iptables -t nat -D POSTROUTING -o wlan0 -j MASQUERADE 2>/dev/null || true
+    iptables -t mangle -D POSTROUTING -o wlan0 -j TTL --ttl-set 64 2>/dev/null || true
+    iptables -t mangle -D FORWARD -i "$AP_IFACE" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+    iptables -D FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || true
+    iptables -D FORWARD -i "$AP_IFACE" -j ACCEPT 2>/dev/null || true
+
+    # Remove IPv6 blocks (let main.py manage IPv6 when hotspot is off)
+    ip6tables -D FORWARD -j DROP 2>/dev/null || true
+    ip6tables -D OUTPUT -j DROP 2>/dev/null || true
+
+    # Remove virtual interface
+    iw dev "$AP_IFACE" del 2>/dev/null || true
+
+    echo "Hotspot stopped"
+}
+
+status() {
+    if iw dev 2>/dev/null | grep -q "Interface $AP_IFACE"; then
+        echo "Hotspot: RUNNING"
+        echo "SSID: $SSID"
+        iw dev "$AP_IFACE" link 2>/dev/null || true
+        # Check if zero-rate TUN is active
+        if ip addr show tun0 2>/dev/null | grep -q "inet "; then
+            echo "Traffic mode: TUNNEL (via zero-rate tunnel)"
+        else
+            echo "Traffic mode: DIRECT (NAT to wlan0)"
+        fi
+        echo ""
+        echo "Connected clients:"
+        hostapd_cli -i "$AP_IFACE" list_sta 2>/dev/null || echo "(hostapd_cli not available)"
+    else
+        echo "Hotspot: STOPPED"
+    fi
+}
+
+case "${1:-status}" in
+    start)  start ;;
+    stop)   stop ;;
+    status) status ;;
+    restart) stop; sleep 1; start ;;
+    *) echo "Usage: $0 {start|stop|status|restart}"; exit 1 ;;
+esac

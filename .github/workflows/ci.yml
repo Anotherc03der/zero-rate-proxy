@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install sing-box
+        run: |
+          ver=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | grep -oP '"tag_name":\s*"\Kv[0-9.]+')
+          curl -sL "https://github.com/SagerNet/sing-box/releases/download/${ver}/sing-box-${ver#v}-linux-amd64.tar.gz" | tar xz
+          sudo mv "sing-box-${ver#v}-linux-amd64/sing-box" /usr/local/bin/sing-box
+
+      - name: Check client config
+        run: sing-box check -c 01-client-singbox/config-linux-patched.json
+
+      - name: Check server config
+        run: |
+          sed 's|/app/|./00-server-relay/|g' 00-server-relay/server.json > .server-local.json
+          sing-box check -c .server-local.json
+          rm .server-local.json
+
+      - name: Check pool configs
+        run: |
+          OUTDIR=conf bash 03-vpn-pool/gen-configs.sh
+          for f in conf/vpn*.json; do sing-box check -c "$f"; done
+          rm -rf conf
+
+      - name: Shellcheck
+        run: shellcheck -S warning 02-tools/gen-qr.sh 03-vpn-pool/*.sh 04-sys/* 00-server-relay/deploy.sh || true

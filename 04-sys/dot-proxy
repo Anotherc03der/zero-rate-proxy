@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Minimal DNS-over-TLS proxy for Android/VR NetworkMonitor validation.
+Listens on AP_IP:853 (TLS), forwards DNS queries to 127.0.0.1:53 (dnsmasq).
+"""
+import socket
+import ssl
+import struct
+import sys
+import threading
+
+AP_IP = sys.argv[1] if len(sys.argv) > 1 else "192.168.150.1"
+CERT = sys.argv[2] if len(sys.argv) > 2 else "/home/deck/zero-rate-proxy/01-client-singbox/cert.pem"
+KEY = sys.argv[3] if len(sys.argv) > 3 else "/home/deck/zero-rate-proxy/01-client-singbox/key.pem"
+LISTEN_PORT = 853
+DNS_UPSTREAM = ("127.0.0.1", 53)
+
+
+def handle_client(conn):
+    try:
+        # Read 2-byte length prefix + DNS query
+        length_bytes = conn.recv(2)
+        if len(length_bytes) < 2:
+            return
+        length = struct.unpack("!H", length_bytes)[0]
+        query = b""
+        while len(query) < length:
+            chunk = conn.recv(length - len(query))
+            if not chunk:
+                return
+            query += chunk
+
+        # Forward to dnsmasq via UDP
+        upstream = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        upstream.settimeout(3)
+        upstream.sendto(query, DNS_UPSTREAM)
+        response, _ = upstream.recvfrom(4096)
+        upstream.close()
+
+        # Send response back with length prefix
+        conn.sendall(struct.pack("!H", len(response)) + response)
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+
+def main():
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(CERT, KEY)
+
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind((AP_IP, LISTEN_PORT))
+    server.listen(5)
+
+    print(f"DoT proxy listening on {AP_IP}:{LISTEN_PORT} -> {DNS_UPSTREAM}")
+    sys.stdout.flush()
+
+    while True:
+        client, _ = server.accept()
+        try:
+            tls_conn = ctx.wrap_socket(client, server_side=True)
+            t = threading.Thread(target=handle_client, args=(tls_conn,), daemon=True)
+            t.start()
+        except Exception:
+            client.close()
+
+
+if __name__ == "__main__":
+    main()

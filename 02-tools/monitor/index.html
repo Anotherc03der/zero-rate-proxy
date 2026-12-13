@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>zero-rate monitor</title>
+<style>
+body{font:14px/1.4 monospace;background:#111;color:#ddd;margin:24px}
+h1{font-size:16px} .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:900px}
+.card{background:#1b1b1b;border:1px solid #333;padding:12px;border-radius:6px}
+.big{font-size:22px} table{width:100%;margin-top:16px;border-collapse:collapse;font-size:12px}
+td,th{border-bottom:1px solid #2a2a2a;padding:4px 8px;text-align:left;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up{color:#7fd787}.down{color:#e07f7f}
+</style></head><body>
+<h1>zero-rate proxy monitor</h1>
+<div class="grid">
+<div class="card">UP<div class="big up" id="up">0</div>B/s</div>
+<div class="card">DOWN<div class="big down" id="down">0</div>B/s</div>
+<div class="card">CONNECTIONS<div class="big" id="conns">0</div></div>
+<div class="card">MEMORY<div class="big" id="mem">0</div>MB</div>
+</div>
+<table><thead><tr><th>host</th><th>type</th><th>outbound</th><th>up</th><th>down</th></tr></thead>
+<tbody id="tb"></tbody></table>
+<script>
+const api='';  // served under /ui by sing-box clash_api -> same origin
+function fmt(b){return b>1048576?(b/1048576).toFixed(1)+'M':b>1024?(b/1024).toFixed(1)+'K':b}
+async function tick(){
+ try{
+  const t=await(await fetch(api+'/traffic')).json();
+  document.getElementById('up').textContent=fmt(t.up);
+  document.getElementById('down').textContent=fmt(t.down);
+  const c=await(await fetch(api+'/connections')).json();
+  document.getElementById('conns').textContent=c.connections?c.connections.length:0;
+  document.getElementById('tb').innerHTML=(c.connections||[]).slice(-40).reverse()
+   .map(x=>`<tr><td>${x.metadata.host||x.metadata.destinationIP}</td><td>${x.metadata.type}</td><td>${x.chains.join('>')}</td><td>${fmt(x.upload)}</td><td>${fmt(x.download)}</td></tr>`).join('');
+ }catch(e){}
+}
+setInterval(tick,1000);tick();
+</script></body></html>

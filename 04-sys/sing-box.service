@@ -1,0 +1,16 @@
+[Unit]
+Description=DarkWhisper sing-box VLESS TUN Client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/sing-box run -c /home/deck/zero-rate-proxy/01-client-singbox/config-linux-patched.json
+Restart=on-failure
+RestartSec=3
+User=root
+WorkingDirectory=/home/deck/zero-rate-proxy/01-client-singbox
+Environment=HOME=/home/deck
+
+[Install]
+WantedBy=multi-user.target
