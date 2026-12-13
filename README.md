@@ -50,11 +50,11 @@ and speaks VLESS to the real destination.
 
 | Path | What it is |
 |---|---|
-| `00-server-relay/` | Relay container: sing-box VLESS+WS server, Dockerfile, `deploy.sh` for Cloud Run |
+| `00-server-relay/` | Relay container: nginx edge (camouflage site + `/ws` and `/up` upgrades), sing-box VLESS server, `fronts/` adapters for Cloudflare Workers and other CDNs, `deploy.sh` |
 | `01-client-singbox/` | Linux client: TUN + mixed SOCKS on `127.0.0.1:1080`, Saudi split-routing rules, geoip |
-| `02-tools/` | `gen-qr.sh` makes vless:// links and QR PNGs for phone clients, `monitor/` is a live traffic page served by the Clash API |
+| `02-tools/` | `gen-qr.sh` makes vless:// links and QR PNGs (ws + httpupgrade profiles), `front-watch.sh` fails the selector over when a front dies, `front-scan.sh` probes candidate domains for Host-header routing, `monitor/` is a live traffic page served by the Clash API |
 | `03-vpn-pool/` | Netns pool: three sing-box instances, one per SNI front, SOCKS exits on `127.0.0.1:1185-1187` |
-| `04-sys/` | Reference copies of the system pieces: systemd unit, sysctl tuning, killswitch, Wi-Fi hotspot, DoT shim |
+| `04-sys/` | Reference copies of the system pieces: systemd unit, sysctl tuning, `killswitch.nft` egress lockdown, Wi-Fi hotspot, DoT shim |
 
 ## Client
 
@@ -101,8 +101,10 @@ cd 00-server-relay
 ./deploy.sh          # gcloud run deploy ws-relay --source .
 ```
 
-The relay only needs to terminate TLS and pass WS frames to the VLESS
-inbound. Client TLS is `insecure`, so the self-signed cert is fine.
+The GCP edge terminates TLS; the container speaks plain HTTP. nginx owns
+`:8080`, serves a bland status page to anything that is not an upgrade,
+and proxies `/ws` and `/up` to the sing-box VLESS inbounds on `8081` and
+`8082`. Probers get a generic site, not a dead port.
 
 ## Pool
 

@@ -11,20 +11,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install sing-box
+      - name: Install sing-box (pinned)
         run: |
-          ver=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | grep -oP '"tag_name":\s*"\Kv[0-9.]+')
-          curl -sL "https://github.com/SagerNet/sing-box/releases/download/${ver}/sing-box-${ver#v}-linux-amd64.tar.gz" | tar xz
+          ver=v1.12.4
+          curl -fsSL -o sb.tgz "https://github.com/SagerNet/sing-box/releases/download/${ver}/sing-box-${ver#v}-linux-amd64.tar.gz"
+          echo "8c770d34d27fa81c4d6533bfc75489d706c613831fc8234ca0a7be51e6af2a32  sb.tgz" | sha256sum -c -
+          tar xzf sb.tgz
           sudo mv "sing-box-${ver#v}-linux-amd64/sing-box" /usr/local/bin/sing-box
 
       - name: Check client config
         run: sing-box check -c 01-client-singbox/config-linux-patched.json
 
       - name: Check server config
-        run: |
-          sed 's|/app/|./00-server-relay/|g' 00-server-relay/server.json > .server-local.json
-          sing-box check -c .server-local.json
-          rm .server-local.json
+        run: sing-box check -c 00-server-relay/server.json
+
+      - name: Build relay image
+        run: docker build 00-server-relay
 
       - name: Check pool configs
         run: |
@@ -33,4 +35,4 @@ jobs:
           rm -rf conf
 
       - name: Shellcheck
-        run: shellcheck -S warning 02-tools/gen-qr.sh 03-vpn-pool/*.sh 04-sys/* 00-server-relay/deploy.sh || true
+        run: shellcheck -S warning 02-tools/*.sh 03-vpn-pool/*.sh 04-sys/deck-hotspot 04-sys/dot-proxy 04-sys/vpn-killswitch.sh 00-server-relay/deploy.sh 00-server-relay/entrypoint.sh || true

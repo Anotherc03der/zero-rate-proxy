@@ -1,30 +1,51 @@
 {
-  "log": { "level": "info", "timestamp": true },
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
   "inbounds": [
     {
       "type": "vless",
-      "tag": "vless-in",
-      "listen": "::",
-      "listen_port": 8080,
+      "tag": "ws-in",
+      "listen": "127.0.0.1",
+      "listen_port": 8081,
       "users": [
-        { "uuid": "52cc2591-bead-4b22-93dc-447f852b575c" }
+        {
+          "uuid": "52cc2591-bead-4b22-93dc-447f852b575c"
+        }
       ],
-      "tls": {
-        "enabled": true,
-        "server_name": "www.youtube.com",
-        "certificate_path": "/app/cert.pem",
-        "key_path": "/app/key.pem",
-        "alpn": ["http/1.1"]
-      },
       "transport": {
         "type": "ws",
         "path": "/ws",
-        "max_early_data": 0
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
+      }
+    },
+    {
+      "type": "vless",
+      "tag": "hu-in",
+      "listen": "127.0.0.1",
+      "listen_port": 8082,
+      "users": [
+        {
+          "uuid": "52cc2591-bead-4b22-93dc-447f852b575c"
+        }
+      ],
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/up",
+        "host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
       }
     }
   ],
   "outbounds": [
-    { "type": "direct", "tag": "direct-out" },
-    { "type": "block", "tag": "block-out" }
+    {
+      "type": "direct",
+      "tag": "direct-out"
+    },
+    {
+      "type": "block",
+      "tag": "block-out"
+    }
   ]
 }

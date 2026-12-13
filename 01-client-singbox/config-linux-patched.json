@@ -109,6 +109,16 @@
       "default": "vless-yt"
     },
     {
+      "type": "selector",
+      "tag": "hu-selector",
+      "outbounds": [
+        "hu-yt",
+        "hu-mobile",
+        "hu-snap"
+      ],
+      "default": "hu-yt"
+    },
+    {
       "type": "vless",
       "tag": "vless-yt",
       "server": "www.youtube.com",
@@ -135,9 +145,15 @@
         "path": "/ws",
         "headers": {
           "Host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
-        }
+        },
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
       },
-      "bind_interface": "wlan0"
+      "bind_interface": "wlan0",
+      "multiplex": {
+        "enabled": true,
+        "padding": true
+      }
     },
     {
       "type": "vless",
@@ -166,9 +182,15 @@
         "path": "/ws",
         "headers": {
           "Host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
-        }
+        },
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
       },
-      "bind_interface": "wlan0"
+      "bind_interface": "wlan0",
+      "multiplex": {
+        "enabled": true,
+        "padding": true
+      }
     },
     {
       "type": "vless",
@@ -197,9 +219,15 @@
         "path": "/ws",
         "headers": {
           "Host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
-        }
+        },
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
       },
-      "bind_interface": "wlan0"
+      "bind_interface": "wlan0",
+      "multiplex": {
+        "enabled": true,
+        "padding": true
+      }
     },
     {
       "type": "direct",
@@ -209,6 +237,105 @@
     {
       "type": "block",
       "tag": "block-out"
+    },
+    {
+      "type": "vless",
+      "tag": "hu-yt",
+      "server": "www.youtube.com",
+      "server_port": 443,
+      "uuid": "52cc2591-bead-4b22-93dc-447f852b575c",
+      "domain_resolver": "local-dns",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.youtube.com",
+        "insecure": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "ios"
+        },
+        "ech": {
+          "enabled": false
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/up",
+        "host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
+      },
+      "bind_interface": "wlan0",
+      "multiplex": {
+        "enabled": true,
+        "padding": true
+      }
+    },
+    {
+      "type": "vless",
+      "tag": "hu-mobile",
+      "server": "m.youtube.com",
+      "server_port": 443,
+      "uuid": "52cc2591-bead-4b22-93dc-447f852b575c",
+      "domain_resolver": "local-dns",
+      "tls": {
+        "enabled": true,
+        "server_name": "m.youtube.com",
+        "insecure": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "ios"
+        },
+        "ech": {
+          "enabled": false
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/up",
+        "host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
+      },
+      "bind_interface": "wlan0",
+      "multiplex": {
+        "enabled": true,
+        "padding": true
+      }
+    },
+    {
+      "type": "vless",
+      "tag": "hu-snap",
+      "server": "snapchat.com",
+      "server_port": 443,
+      "uuid": "52cc2591-bead-4b22-93dc-447f852b575c",
+      "domain_resolver": "local-dns",
+      "tls": {
+        "enabled": true,
+        "server_name": "snapchat.com",
+        "insecure": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "ios"
+        },
+        "ech": {
+          "enabled": false
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/up",
+        "host": "ws-relay-ejcq2wwy3a-uc.a.run.app"
+      },
+      "bind_interface": "wlan0",
+      "multiplex": {
+        "enabled": true,
+        "padding": true
+      }
     }
   ],
   "route": {

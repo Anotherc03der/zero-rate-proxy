@@ -20,4 +20,16 @@ gen() {
 gen youtube www.youtube.com
 gen mobile-youtube m.youtube.com
 gen snapchat snapchat.com
-echo "QRs written to $OUT/"
+
+gen_hu() {
+    local name="$1" sni="$2"
+    local link="vless://${UUID}@${sni}:443?encryption=none&security=tls&sni=${sni}&alpn=http%2F1.1&allowInsecure=1&type=httpupgrade&path=%2Fup&host=${RELAY_HOST}#zero-rate-hu-${name}"
+    echo "$link" > "$OUT/hu-${name}.txt"
+    qrencode -o "$OUT/hu-${name}.png" -s 8 "$link"
+    echo "hu-$name -> $link"
+}
+
+gen_hu youtube www.youtube.com
+gen_hu mobile-youtube m.youtube.com
+gen_hu snapchat snapchat.com
+echo "QRs written to $OUT/ (ws + httpupgrade profiles)"
