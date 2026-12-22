@@ -11,10 +11,10 @@ leak containment, transport isolation), a VLESS-over-WebSocket
 reference tunnel, and production-ready detection artifacts for
 defenders.
 
-![sing-box](https://img.shields.io/badge/sing--box-1.12%2B-1f6feb)
-![platform](https://img.shields.io/badge/platform-linux%20%2B%20cloud%20run-4285F4?logo=googlecloud&logoColor=white)
-![license](https://img.shields.io/badge/license-MIT-3a3)
-![status](https://img.shields.io/badge/status-research-brightgreen)
+![sing-box](https://img.shields.io/badge/sing--box-1.12%2B-30363d?style=flat-square&labelColor=30363d)
+![platform](https://img.shields.io/badge/platform-linux%20%2B%20cloud%20run-30363d?style=flat-square&labelColor=30363d&logo=googlecloud&logoColor=c9d1d9)
+![license](https://img.shields.io/badge/license-MIT-30363d?style=flat-square&labelColor=30363d)
+![status](https://img.shields.io/badge/status-research-30363d?style=flat-square&labelColor=30363d)
 
 </div>
 
