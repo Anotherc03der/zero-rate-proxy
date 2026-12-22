@@ -1,0 +1,45 @@
+# zero-rate-proxy detection ruleset — Suricata
+# Catches the SNI/Host decoupling + WebSocket-on-media-SNI primitives.
+# Tune the zero-rated SNI list to your sponsored-data domains.
+
+# 1. WebSocket upgrade request to a media/zero-rated SNI.
+#    Real video traffic is H2/H3; a HTTP/1.1 WS upgrade on these SNIs is anomalous.
+alert http $HOME_NET any -> $EXTERNAL_NET 443 ( \
+    msg:"ZERORATE WS upgrade on zero-rated media SNI"; \
+    flow:established,to_server; \
+    tls.sni; content:"youtube.com"; nocase; \
+    http.header; content:"Upgrade|3a 20|websocket"; nocase; \
+    classtype:policy-violation; sid:9000001; rev:1;)
+
+alert http $HOME_NET any -> $EXTERNAL_NET 443 ( \
+    msg:"ZERORATE WS upgrade on zero-rated social SNI"; \
+    flow:established,to_server; \
+    tls.sni; content:"snapchat.com"; nocase; \
+    http.header; content:"Upgrade|3a 20|websocket"; nocase; \
+    classtype:policy-violation; sid:9000002; rev:1;)
+
+# 2. HTTP Host header pointing at a multi-tenant edge while SNI claims media.
+#    Requires the sensor to see both TLS SNI and HTTP host on the same flow
+#    (i.e., traffic passing the edge pre-termination, or mirrored edge logs).
+alert http $HOME_NET any -> $EXTERNAL_NET 443 ( \
+    msg:"ZERORATE Host/SNI divergence - run.app relay under media SNI"; \
+    flow:established,to_server; \
+    tls.sni; content:"youtube.com"; nocase; \
+    http.host; content:".run.app"; nocase; \
+    classtype:trojan-activity; sid:9000003; rev:1;)
+
+alert http $HOME_NET any -> $EXTERNAL_NET 443 ( \
+    msg:"ZERORATE Host/SNI divergence - workers.dev relay under media SNI"; \
+    flow:established,to_server; \
+    tls.sni; content:"snapchat.com"; nocase; \
+    http.host; content:".workers.dev"; nocase; \
+    classtype:trojan-activity; sid:9000004; rev:1;)
+
+# 3. Long-lived high-volume flow on a media SNI (threshold-based).
+#    Real sessions are bursty/multi-flow; a tunnel is one fat pipe.
+alert tcp $HOME_NET any -> $EXTERNAL_NET 443 ( \
+    msg:"ZERORATE sustained high-volume flow on youtube SNI"; \
+    flow:established,to_server; \
+    tls.sni; content:"youtube.com"; nocase; \
+    threshold:type both, track by_src, count 2000, seconds 300; \
+    classtype:policy-violation; sid:9000005; rev:1;)

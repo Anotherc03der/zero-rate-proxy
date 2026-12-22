@@ -1,0 +1,40 @@
+title: TCP Stack Fingerprint / TTL Claim Mismatch
+id: 31a8ff65-ba5c-4ed0-85c0-cdb6f1c3e65d
+status: experimental
+description: >
+  Detects flows where the TTL field claims a mobile OS family (64,
+  iOS/Android range) while the TCP options fingerprint indicates a
+  desktop/server kernel (Linux option ordering MSS,SACK,TS,NOP,WSCALE,
+  or kernel-specific wscale values). Produced when TTL mangle hides the
+  hop count but cannot rewrite kernel TCP behavior.
+references:
+  - https://github.com/Anotherc03der/zero-rate-proxy/blob/main/docs/EVASION-MECHANISMS.md
+  - https://github.com/Anotherc03der/zero-rate-proxy/blob/main/detection/p0f-notes.md
+author: zero-rate-proxy research
+date: 2026-12-22
+modified: 2026-12-22
+logsource:
+  product: p0f
+detection:
+  sel_ttl:
+    ttl: 64
+  sel_stack:
+    os|contains:
+      - 'Linux'
+      - 'Windows'
+      - 'FreeBSD'
+  condition: sel_ttl and sel_stack
+fields:
+  - src_ip
+  - os
+  - ttl
+  - raw_sig
+falsepositives:
+  - iOS devices behind an on-device VPN whose exit runs Linux
+    legitimately — the fingerprint is then honestly Linux; suppress by
+    correlating SNI diversity (VPN exit traffic fans out broadly)
+  - Cellular-embedded Linux modems on handset SoCs reporting 64
+level: medium
+tags:
+  - attack.t1090.002
+  - attack.t1562.004

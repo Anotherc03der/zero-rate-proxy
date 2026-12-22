@@ -1,0 +1,15 @@
+[Unit]
+Description=sing-box VLESS TUN client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/sing-box run -c /opt/zero-rate/01-client-singbox/config-linux-patched.json
+Restart=on-failure
+RestartSec=3
+User=root
+WorkingDirectory=/opt/zero-rate/01-client-singbox
+
+[Install]
+WantedBy=multi-user.target

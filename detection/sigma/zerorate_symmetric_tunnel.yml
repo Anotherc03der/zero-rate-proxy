@@ -1,0 +1,41 @@
+title: Sustained Symmetric Flow on Zero-Rated Media SNI
+id: 13dd50c0-21ba-4c3b-b835-150a2cd911bc
+status: experimental
+description: >
+  Detects long-lived, high-volume, bidirectionally symmetric TLS flows on
+  zero-rated media SNIs. Real video consumption is bursty, download-
+  asymmetric, and multi-flow; a proxy tunnel is one steady symmetric
+  pipe. Symmetry ratio above 0.35 on 50MB+/10min+ flows is the tell.
+references:
+  - https://github.com/Anotherc03der/zero-rate-proxy
+author: zero-rate-proxy research
+date: 2026-12-22
+modified: 2026-12-22
+logsource:
+  product: zeek
+  service: conn
+detection:
+  sel_sni:
+    ssl_server_name|endswith:
+      - '.youtube.com'
+      - '.snapchat.com'
+  sel_volume:
+    duration|gt: 600          # seconds
+    total_bytes|gt: 52428800  # 50 MB
+  condition: sel_sni and sel_volume
+  # symmetry ratio is computed downstream — Zeek script in
+  # detection/zerorate_tunnel.zeek implements it natively
+fields:
+  - orig_h
+  - ssl_server_name
+  - duration
+  - orig_bytes
+  - resp_bytes
+falsepositives:
+  - Long video uploads / live-stream publishing on the same SNIs —
+    suppress via upload-direction-only analysis
+  - Backup agents riding media-CDN egress (misclassified SNI logging)
+level: medium
+tags:
+  - attack.t1090.002
+  - attack.t1572

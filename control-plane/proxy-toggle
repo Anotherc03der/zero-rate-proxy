@@ -1,0 +1,57 @@
+#!/bin/bash
+# Mode toggle. Design: parallel where safe, fast readiness via clash api,
+# never leave a half-state — either fully rotating or fully transparent.
+# Provider commands are env-overridable for any VPN client that hijacks
+# the default route on connect; set VPN_CONNECT / VPN_DISCONNECT for yours.
+# With neither set the provider teardown steps are no-ops, which is the
+# correct posture for tunnel-only or manually managed setups.
+exec 9>/run/proxy-toggle.lock
+flock -n 9 || { echo "busy: another toggle in progress"; exit 1; }
+STATE=/run/proxy-mode
+cur=$(cat "$STATE" 2>/dev/null || echo transparent)
+svc=$(systemctl is-active ${ROTATING_SVC:-sing-box-rotating.service} 2>/dev/null)
+
+# half-state recovery: marked rotating but service dead -> clean up and act as transparent
+if [ "$cur" = "rotating" ] && [ "$svc" != "active" ]; then
+    /usr/local/bin/proxy-cork off
+    echo transparent > "$STATE"
+    cur=transparent
+fi
+
+if [ "$cur" = "rotating" ]; then
+    systemctl stop ${ROTATING_SVC:-sing-box-rotating.service}
+    /usr/local/bin/proxy-cork off
+    echo transparent > "$STATE"
+    (timeout 20 ${VPN_CONNECT:-:} >/dev/null 2>&1 &)
+    echo "transparent"
+    exit 0
+fi
+
+# === switch to rotating ===
+# provider disconnect runs in background — independent of tunnel startup
+(timeout 10 ${VPN_DISCONNECT:-:} >/dev/null 2>&1 &)
+systemctl start ${ROTATING_SVC:-sing-box-rotating.service}
+/usr/local/bin/proxy-cork on
+
+# probe fast and often: success the moment provider teardown completes and
+# the pool carries traffic — typical 5-8s, bounded ~20s
+ip=""
+for i in $(seq 1 40); do
+    # capture is only effective once the provider's /1 hijack routes are gone
+    if ! ip route show 0.0.0.0/1 2>/dev/null | grep -q .; then
+        ip=$(curl -s --max-time 2 https://ifconfig.me 2>/dev/null)
+        [ -n "$ip" ] && break
+    fi
+    sleep 0.5
+done
+
+if [ -n "$ip" ]; then
+    echo rotating > "$STATE"
+    echo "rotating exit=$ip (killswitch armed)"
+else
+    /usr/local/bin/proxy-cork off
+    systemctl stop ${ROTATING_SVC:-sing-box-rotating.service}
+    echo transparent > "$STATE"
+    (timeout 20 ${VPN_CONNECT:-:} >/dev/null 2>&1 &)
+    echo "transparent (rollback: probe failed)"
+fi

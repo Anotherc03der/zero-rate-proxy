@@ -1,0 +1,44 @@
+#!/bin/bash
+# Manages the killswitch nft cork. Modes:
+#   on        — standard: tunnel/loopback/LAN + dns bootstrap allowed
+#   lockdown  — strict: tunnel/loopback only (no LAN, no plaintext dns bootstrap)
+#   off       — remove
+# Lockdown persists via /run/proxy-lockdown marker; "on" honors the marker if present.
+MODE="${1:-on}"
+LOCKMARK=/run/proxy-lockdown
+nft delete table inet proxycork 2>/dev/null
+[ "$MODE" = "off" ] && exit 0
+
+STRICT=0
+if [ "$MODE" = "lockdown" ] || { [ "$MODE" = "on" ] && [ -f "$LOCKMARK" ]; }; then
+    STRICT=1
+fi
+
+if [ "$STRICT" = "1" ]; then
+    nft -f - <<'NFT'
+table inet proxycork {
+    chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "lo" accept
+        oifname "singtun0" accept
+        ip daddr 127.0.0.0/8 accept
+        counter drop
+    }
+}
+NFT
+else
+    nft -f - <<'NFT'
+table inet proxycork {
+    chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "lo" accept
+        oifname "singtun0" accept
+        ip daddr { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } accept
+        ip6 daddr { fe80::/10, fc00::/7 } accept
+        udp dport { 67, 68 } accept
+        ip daddr { 1.1.1.1, 8.8.8.8 } udp dport 53 accept
+        counter drop
+    }
+}
+NFT
+fi

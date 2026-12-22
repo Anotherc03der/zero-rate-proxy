@@ -1,0 +1,34 @@
+title: Per-Subscriber TTL Uniformity (Tether-Mangle Signature)
+id: caa6e808-887c-45dd-819a-dbbc09144324
+status: experimental
+description: >
+  Detects subscribers whose flows present zero TTL variance over the
+  observation window — the signature of netfilter `TTL --ttl-set` mangle
+  used to hide tethering hop counts. Natural device usage emits a TTL
+  mixture; normalization produces a constant.
+references:
+  - https://github.com/Anotherc03der/zero-rate-proxy/blob/main/docs/EVASION-MECHANISMS.md
+author: zero-rate-proxy research
+date: 2026-12-22
+modified: 2026-12-22
+logsource:
+  category: netflow
+detection:
+  sel:
+    distinct_ttl_per_subscriber|lte: 1
+    flows_in_window|gte: 200
+    window_seconds|gte: 1800
+  condition: sel
+fields:
+  - subscriber
+  - distinct_ttl
+  - flow_count
+falsepositives:
+  - Static NAT appliances upstream of the meter that already normalize
+    TTL (enterprise CPE, some MVNO architectures) — whitelist known
+    normalization midpoints
+  - Single-application devices (fixed-function IoT SIMs)
+level: medium
+tags:
+  - attack.t1090.002
+  - attack.t1562.004

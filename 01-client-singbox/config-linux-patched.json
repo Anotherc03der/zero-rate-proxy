@@ -1,0 +1,280 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "external_ui": "ui"
+    }
+  },
+  "dns": {
+    "servers": [
+      {
+        "tag": "local-dns",
+        "type": "udp",
+        "server": "172.20.10.1",
+        "detour": "direct-out"
+      },
+      {
+        "tag": "cloudflare-doh",
+        "type": "https",
+        "server": "1.1.1.1",
+        "path": "/dns-query",
+        "detour": "sni-selector"
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": [
+          "sa",
+          "xn--mgberp4a5d4ar",
+          "alrajhibank.com",
+          "alrajhi.com",
+          "snb.com",
+          "saudinationalbank.com",
+          "ncb.com.sa",
+          "riyadbank.com",
+          "bankalbilad.com",
+          "albilad.com",
+          "sabb.com",
+          "anb.com",
+          "alinma.com",
+          "alinmabank.com",
+          "stc.com.sa",
+          "stc.com",
+          "mobily.com.sa",
+          "zain.sa",
+          "mada.com.sa",
+          "absher.sa",
+          "my.gov.sa",
+          "tawakkalna.sa",
+          "qiwa.sa",
+          "sehaty.sa",
+          "saudia.com",
+          "saudiairlines.com",
+          "flynas.com",
+          "flyadeal.com",
+          "aramco.com",
+          "sabic.com",
+          "amazon.sa",
+          "noon.sa",
+          "jarir.com",
+          "extra.com",
+          "careem.com",
+          "uber.com",
+          "hungerstation.com",
+          "mrsool.com",
+          "jahez.net"
+        ],
+        "server": "local-dns"
+      }
+    ],
+    "final": "cloudflare-doh",
+    "strategy": "ipv4_only"
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "interface_name": "tun0",
+      "address": [
+        "172.19.0.1/30"
+      ],
+      "mtu": 1420,
+      "auto_route": true,
+      "strict_route": true,
+      "stack": "gvisor",
+      "endpoint_independent_nat": true
+    },
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 1080
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "sni-selector",
+      "outbounds": [
+        "vless-yt",
+        "vless-mobile",
+        "vless-snap"
+      ],
+      "default": "vless-yt"
+    },
+    {
+      "type": "vless",
+      "tag": "vless-yt",
+      "server": "www.youtube.com",
+      "server_port": 443,
+      "uuid": "YOUR-VLESS-UUID-HERE",
+      "domain_resolver": "local-dns",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.youtube.com",
+        "insecure": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "ios"
+        },
+        "ech": {
+          "enabled": false
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/ws",
+        "headers": {
+          "Host": "YOUR-RELAY.run.app"
+        }
+      },
+      "bind_interface": "wlan0"
+    },
+    {
+      "type": "vless",
+      "tag": "vless-mobile",
+      "server": "m.youtube.com",
+      "server_port": 443,
+      "uuid": "YOUR-VLESS-UUID-HERE",
+      "domain_resolver": "local-dns",
+      "tls": {
+        "enabled": true,
+        "server_name": "m.youtube.com",
+        "insecure": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "ios"
+        },
+        "ech": {
+          "enabled": false
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/ws",
+        "headers": {
+          "Host": "YOUR-RELAY.run.app"
+        }
+      },
+      "bind_interface": "wlan0"
+    },
+    {
+      "type": "vless",
+      "tag": "vless-snap",
+      "server": "snapchat.com",
+      "server_port": 443,
+      "uuid": "YOUR-VLESS-UUID-HERE",
+      "domain_resolver": "local-dns",
+      "tls": {
+        "enabled": true,
+        "server_name": "snapchat.com",
+        "insecure": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "ios"
+        },
+        "ech": {
+          "enabled": false
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/ws",
+        "headers": {
+          "Host": "YOUR-RELAY.run.app"
+        }
+      },
+      "bind_interface": "wlan0"
+    },
+    {
+      "type": "direct",
+      "tag": "direct-out",
+      "bind_interface": "wlan0"
+    },
+    {
+      "type": "block",
+      "tag": "block-out"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct-out"
+      },
+      {
+        "domain_suffix": [
+          "sa",
+          "xn--mgberp4a5d4ar",
+          "alrajhibank.com",
+          "alrajhi.com",
+          "snb.com",
+          "saudinationalbank.com",
+          "ncb.com.sa",
+          "riyadbank.com",
+          "bankalbilad.com",
+          "albilad.com",
+          "sabb.com",
+          "anb.com",
+          "alinma.com",
+          "alinmabank.com",
+          "stc.com.sa",
+          "stc.com",
+          "mobily.com.sa",
+          "zain.sa",
+          "mada.com.sa",
+          "absher.sa",
+          "my.gov.sa",
+          "tawakkalna.sa",
+          "qiwa.sa",
+          "sehaty.sa",
+          "saudia.com",
+          "saudiairlines.com",
+          "flynas.com",
+          "flyadeal.com",
+          "aramco.com",
+          "sabic.com",
+          "amazon.sa",
+          "noon.sa",
+          "jarir.com",
+          "extra.com",
+          "careem.com",
+          "uber.com",
+          "hungerstation.com",
+          "mrsool.com",
+          "jahez.net"
+        ],
+        "outbound": "direct-out"
+      },
+      {
+        "ip_version": 6,
+        "outbound": "block-out"
+      }
+    ],
+    "final": "sni-selector",
+    "default_domain_resolver": {
+      "server": "cloudflare-doh",
+      "strategy": "ipv4_only"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+title: SNI/Host Divergence on Zero-Rated Media Domain
+id: d503027b-5de8-4b08-9671-4d021d3c90e1
+status: experimental
+description: >
+  Detects flows whose TLS SNI claims a zero-rated media domain while the
+  HTTP Host header targets a multi-tenant edge service (Cloud Run,
+  Cloudflare Workers, Azure, Lambda URLs). The pairing is the core
+  primitive of zero-rating classification abuse: the meter reads SNI,
+  the edge routes on Host.
+references:
+  - https://github.com/Anotherc03der/zero-rate-proxy
+author: zero-rate-proxy research
+date: 2026-12-22
+modified: 2026-12-22
+logsource:
+  category: proxy
+detection:
+  sel_sni:
+    tls_sni|endswith:
+      - '.youtube.com'
+      - '.snapchat.com'
+  sel_host|endswith:
+    - '.run.app'
+    - '.workers.dev'
+    - '.cloudfunctions.net'
+    - '.azurewebsites.net'
+    - '.lambda-url.on.aws'
+  condition: sel_sni and sel_host
+fields:
+  - src_ip
+  - tls_sni
+  - http_host
+  - dest_asn
+falsepositives:
+  - Rare edge configurations where a media property is legitimately
+    proxied through a customer-controlled edge
+level: high
+tags:
+  - attack.t1090.002
+  - attack.t1572

@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "zero-rate-proxy: classification weaknesses in SNI-based carrier zero-rating"
+abstract: >-
+  Security research demonstrating that TLS SNI-based zero-rating
+  classification is exploitable via CDN Host-header routing, with a
+  VLESS-over-WebSocket reference tunnel and production-ready detection
+  artifacts for Suricata, Zeek, and SIEM platforms.
+type: software
+license: MIT
+repository-code: "https://github.com/Anotherc03der/zero-rate-proxy"
+keywords:
+  - zero-rating
+  - domain fronting
+  - SNI
+  - traffic classification
+  - threat detection
+version: 2.1.0
+date-released: "2026-12-22"

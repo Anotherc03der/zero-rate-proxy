@@ -1,0 +1,34 @@
+title: WebSocket Upgrade on Zero-Rated Media SNI
+id: c172c03d-9d43-4bdd-b010-0e82c7613bfb
+status: experimental
+description: >
+  Detects HTTP/1.1 WebSocket upgrade handshakes on TLS flows whose SNI
+  names a zero-rated media domain. Legitimate video clients use H2/H3
+  media protocols and never open WebSocket to www.youtube.com or
+  snapchat.com serving names; tunnels use WS to ride HTTP semantics.
+references:
+  - https://github.com/Anotherc03der/zero-rate-proxy
+author: zero-rate-proxy research
+date: 2026-12-22
+modified: 2026-12-22
+logsource:
+  category: proxy
+detection:
+  sel_sni:
+    tls_sni|endswith:
+      - '.youtube.com'
+      - '.snapchat.com'
+  sel_upgrade:
+    http_header_upgrade: 'websocket'
+  condition: sel_sni and sel_upgrade
+fields:
+  - src_ip
+  - tls_sni
+  - http_host
+falsepositives:
+  - Development/debug tooling pointed at media properties
+  - Unusual third-party SDKs embedding WS on bundled domains
+level: high
+tags:
+  - attack.t1090.002
+  - attack.t1571
