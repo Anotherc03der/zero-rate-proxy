@@ -20,6 +20,10 @@ COMMENT=zr-iphonetether
 GW=172.20.10.1
 STATE_DIR=/run/iphone-uplink
 APPLIED_FILE=$STATE_DIR/applied
+IOS_FP="$(dirname "$0")/ios-fp/ios-fp"
+
+fp_apply()   { [ -x "$IOS_FP" ] && "$IOS_FP" apply "$1"   >/dev/null 2>&1 || true; }
+fp_remove()  { [ -x "$IOS_FP" ] && "$IOS_FP" remove "$1"  >/dev/null 2>&1 || true; }
 
 find_iphone_ifaces() {
     ip -4 route show default 2>/dev/null \
@@ -72,14 +76,16 @@ sync() {
     for iface in $current; do
         if ! grep -qx "$iface" "$APPLIED_FILE"; then
             apply_iface "$iface"
+            fp_apply "$iface"
             echo "$iface" >> "$APPLIED_FILE"
-            echo "[iphone-uplink] $iface is iPhone hotspot ($GW) — TTL/HL 65 applied"
+            echo "[iphone-uplink] $iface is iPhone hotspot ($GW) — TTL/HL 65 + iOS SYN fp applied"
         fi
     done
     # remove from vanished ifaces
     for iface in $applied; do
         if ! echo "$current" | grep -qx "$iface"; then
             remove_iface "$iface"
+            fp_remove "$iface"
             grep -vx "$iface" "$APPLIED_FILE" > "$APPLIED_FILE.tmp" || true
             mv "$APPLIED_FILE.tmp" "$APPLIED_FILE"
             echo "[iphone-uplink] $iface left iPhone hotspot — rules removed"
@@ -93,7 +99,7 @@ case "${1:-status}" in
         echo "[iphone-uplink] applied to: $(find_iphone_ifaces | tr '\n' ' ')"
         ;;
     stop)
-        for iface in $(cat "$APPLIED_FILE" 2>/dev/null); do remove_iface "$iface"; done
+        for iface in $(cat "$APPLIED_FILE" 2>/dev/null); do remove_iface "$iface"; fp_remove "$iface"; done
         : > "$APPLIED_FILE" 2>/dev/null || true
         echo "[iphone-uplink] all rules removed"
         ;;

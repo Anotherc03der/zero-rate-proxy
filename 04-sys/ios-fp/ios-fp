@@ -1,0 +1,46 @@
+#!/bin/bash
+# ios-fp: attach/detach the iOS SYN-fingerprint rewriter on an interface.
+# Rewrites outbound pure-SYNs to the iOS-cellular TCP fingerprint
+# (win 65535, wscale 6, MSS 1400, options mss,nop,ws,nop,nop,ts,sok,eol).
+#
+# Usage: ios-fp apply <iface> | remove <iface> | status [iface]
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+OBJ="$DIR/syn_ios.bpf.o"
+SRC="$DIR/syn_ios.bpf.c"
+PREF=49152
+
+build() {
+    [ -f "$OBJ" ] && [ "$OBJ" -nt "$SRC" ] && return 0
+    clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c "$SRC" -o "$OBJ"
+}
+
+attached() {
+    tc filter show dev "$1" egress 2>/dev/null | grep -q 'syn_ios\.bpf\.o'
+}
+
+case "${1:-status}" in
+    apply)
+        iface=${2:?iface required}
+        build
+        tc qdisc add dev "$iface" clsact 2>/dev/null || true
+        if attached "$iface"; then echo "[ios-fp] already on $iface"; exit 0; fi
+        tc filter add dev "$iface" egress protocol ip pref "$PREF" \
+            bpf obj "$OBJ" section classifier action pass
+        echo "[ios-fp] iOS SYN fingerprint active on $iface"
+        ;;
+    remove)
+        iface=${2:?iface required}
+        if attached "$iface"; then
+            tc filter del dev "$iface" egress pref "$PREF" 2>/dev/null || \
+                tc filter del dev "$iface" egress
+        fi
+        echo "[ios-fp] removed from $iface"
+        ;;
+    status)
+        for iface in ${2:-$(ip -o link show | awk -F': ' '{print $2}' | grep -vE 'lo|tun|wg|docker|veth|ap0')}; do
+            if attached "$iface"; then echo "$iface: ATTACHED"; else echo "$iface: -"; fi
+        done
+        ;;
+    *) echo "Usage: $0 {apply|remove <iface>|status [iface]}"; exit 1 ;;
+esac
