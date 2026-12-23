@@ -21,6 +21,22 @@ GW=172.20.10.1
 STATE_DIR=/run/iphone-uplink
 APPLIED_FILE=$STATE_DIR/applied
 IOS_FP="$(dirname "$0")/ios-fp/ios-fp"
+TS_FILE=$STATE_DIR/tcp_timestamps_saved
+
+# iOS emits TCP timestamps on every segment; the box default disables
+# them, which would make rewritten SYNs (TS advertised) inconsistent
+# with un-timestamped data packets and give retransmits fresh TSvals.
+# Enable while tethered, restore the saved value when fully detached.
+ts_enable() {
+    [ -f "$TS_FILE" ] && return 0
+    sysctl -n net.ipv4.tcp_timestamps > "$TS_FILE" 2>/dev/null || echo 0 > "$TS_FILE"
+    sysctl -qw net.ipv4.tcp_timestamps=1
+}
+ts_restore() {
+    [ -f "$TS_FILE" ] || return 0
+    sysctl -qw "net.ipv4.tcp_timestamps=$(cat "$TS_FILE")"
+    rm -f "$TS_FILE"
+}
 
 fp_apply()   { [ -x "$IOS_FP" ] && "$IOS_FP" apply "$1"   >/dev/null 2>&1 || true; }
 fp_remove()  { [ -x "$IOS_FP" ] && "$IOS_FP" remove "$1"  >/dev/null 2>&1 || true; }
@@ -77,8 +93,9 @@ sync() {
         if ! grep -qx "$iface" "$APPLIED_FILE"; then
             apply_iface "$iface"
             fp_apply "$iface"
+            ts_enable
             echo "$iface" >> "$APPLIED_FILE"
-            echo "[iphone-uplink] $iface is iPhone hotspot ($GW) — TTL/HL 65 + iOS SYN fp applied"
+            echo "[iphone-uplink] $iface is iPhone hotspot ($GW) — TTL/HL 65 + iOS SYN fp + TCP timestamps applied"
         fi
     done
     # remove from vanished ifaces
@@ -88,6 +105,7 @@ sync() {
             fp_remove "$iface"
             grep -vx "$iface" "$APPLIED_FILE" > "$APPLIED_FILE.tmp" || true
             mv "$APPLIED_FILE.tmp" "$APPLIED_FILE"
+            [ ! -s "$APPLIED_FILE" ] && ts_restore
             echo "[iphone-uplink] $iface left iPhone hotspot — rules removed"
         fi
     done
@@ -101,6 +119,7 @@ case "${1:-status}" in
     stop)
         for iface in $(cat "$APPLIED_FILE" 2>/dev/null); do remove_iface "$iface"; fp_remove "$iface"; done
         : > "$APPLIED_FILE" 2>/dev/null || true
+        ts_restore
         echo "[iphone-uplink] all rules removed"
         ;;
     status)
