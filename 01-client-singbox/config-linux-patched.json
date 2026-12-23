@@ -134,8 +134,7 @@
         "headers": {
           "Host": "YOUR-RELAY.run.app"
         }
-      },
-      "bind_interface": "wlan0"
+      }
     },
     {
       "type": "vless",
@@ -165,8 +164,7 @@
         "headers": {
           "Host": "YOUR-RELAY.run.app"
         }
-      },
-      "bind_interface": "wlan0"
+      }
     },
     {
       "type": "vless",
@@ -196,13 +194,11 @@
         "headers": {
           "Host": "YOUR-RELAY.run.app"
         }
-      },
-      "bind_interface": "wlan0"
+      }
     },
     {
       "type": "direct",
-      "tag": "direct-out",
-      "bind_interface": "wlan0"
+      "tag": "direct-out"
     },
     {
       "type": "block",

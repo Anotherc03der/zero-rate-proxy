@@ -1,0 +1,110 @@
+#!/bin/bash
+# iphone-uplink: make laptop traffic behind iPhone Personal Hotspot
+# indistinguishable from iPhone-native traffic at the carrier edge.
+#
+# iPhone Personal Hotspot is a NAT router on 172.20.10.0/28 (gateway
+# always 172.20.10.1, whatever the SSID is named). It decrements TTL
+# by one hop. iOS emits TTL 64 natively, so a stock Linux client
+# (TTL 64) arrives at the carrier PGW/UPF as 63 — the classic
+# tethered-flow signature that gets hotspot billing (and zero-rating)
+# revoked. Rewriting egress TTL to 65 restores the on-device value
+# after the phone's decrement.
+#
+# Detection is by gateway address, not SSID or interface name — works
+# for both WiFi and USB tethering (enx*) without configuration.
+#
+# Usage: sudo iphone-uplink start|stop|status|watch
+set -euo pipefail
+
+COMMENT=zr-iphonetether
+GW=172.20.10.1
+STATE_DIR=/run/iphone-uplink
+APPLIED_FILE=$STATE_DIR/applied
+
+find_iphone_ifaces() {
+    ip -4 route show default 2>/dev/null \
+        | awk -v gw="$GW" '$1=="default" && $3==gw {print $5}' \
+        | sort -u
+}
+
+apply_iface() {
+    local iface=$1
+    # TTL: 65 on the wire to the phone -> 64 after its NAT hop
+    iptables -t mangle -C POSTROUTING -o "$iface" -m comment --comment "$COMMENT" \
+        -j TTL --ttl-set 65 2>/dev/null || \
+    iptables -t mangle -A POSTROUTING -o "$iface" -m comment --comment "$COMMENT" \
+        -j TTL --ttl-set 65
+    # IPv6 hop limit equivalent (no-op if v6 disabled; harmless)
+    ip6tables -t mangle -C POSTROUTING -o "$iface" -m comment --comment "$COMMENT" \
+        -j HL --hl-set 65 2>/dev/null || \
+    ip6tables -t mangle -A POSTROUTING -o "$iface" -m comment --comment "$COMMENT" \
+        -j HL --hl-set 65
+    # Clamp MSS so tunnel MTU paths do not depend on ICMP PMTUD
+    iptables -t mangle -C POSTROUTING -o "$iface" -p tcp --tcp-flags SYN,RST SYN \
+        -m comment --comment "$COMMENT" -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || \
+    iptables -t mangle -A POSTROUTING -o "$iface" -p tcp --tcp-flags SYN,RST SYN \
+        -m comment --comment "$COMMENT" -j TCPMSS --clamp-mss-to-pmtu
+    iptables -t mangle -C FORWARD -o "$iface" -p tcp --tcp-flags SYN,RST SYN \
+        -m comment --comment "$COMMENT" -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || \
+    iptables -t mangle -A FORWARD -o "$iface" -p tcp --tcp-flags SYN,RST SYN \
+        -m comment --comment "$COMMENT" -j TCPMSS --clamp-mss-to-pmtu
+}
+
+remove_iface() {
+    local iface=$1
+    while iptables -t mangle -D POSTROUTING -o "$iface" -m comment --comment "$COMMENT" \
+        -j TTL --ttl-set 65 2>/dev/null; do :; done
+    while ip6tables -t mangle -D POSTROUTING -o "$iface" -m comment --comment "$COMMENT" \
+        -j HL --hl-set 65 2>/dev/null; do :; done
+    while iptables -t mangle -D POSTROUTING -o "$iface" -p tcp --tcp-flags SYN,RST SYN \
+        -m comment --comment "$COMMENT" -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null; do :; done
+    while iptables -t mangle -D FORWARD -o "$iface" -p tcp --tcp-flags SYN,RST SYN \
+        -m comment --comment "$COMMENT" -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null; do :; done
+}
+
+sync() {
+    mkdir -p "$STATE_DIR"
+    touch "$APPLIED_FILE"
+    local current applied
+    current=$(find_iphone_ifaces)
+    applied=$(cat "$APPLIED_FILE")
+    # apply to newly-appeared ifaces
+    for iface in $current; do
+        if ! grep -qx "$iface" "$APPLIED_FILE"; then
+            apply_iface "$iface"
+            echo "$iface" >> "$APPLIED_FILE"
+            echo "[iphone-uplink] $iface is iPhone hotspot ($GW) — TTL/HL 65 applied"
+        fi
+    done
+    # remove from vanished ifaces
+    for iface in $applied; do
+        if ! echo "$current" | grep -qx "$iface"; then
+            remove_iface "$iface"
+            grep -vx "$iface" "$APPLIED_FILE" > "$APPLIED_FILE.tmp" || true
+            mv "$APPLIED_FILE.tmp" "$APPLIED_FILE"
+            echo "[iphone-uplink] $iface left iPhone hotspot — rules removed"
+        fi
+    done
+}
+
+case "${1:-status}" in
+    start)
+        sync
+        echo "[iphone-uplink] applied to: $(find_iphone_ifaces | tr '\n' ' ')"
+        ;;
+    stop)
+        for iface in $(cat "$APPLIED_FILE" 2>/dev/null); do remove_iface "$iface"; done
+        : > "$APPLIED_FILE" 2>/dev/null || true
+        echo "[iphone-uplink] all rules removed"
+        ;;
+    status)
+        echo "iPhone ifaces: $(find_iphone_ifaces | tr '\n' ' ' || echo none)"
+        echo "applied:       $(cat "$APPLIED_FILE" 2>/dev/null | tr '\n' ' ' || echo none)"
+        iptables -t mangle -S POSTROUTING 2>/dev/null | grep "$COMMENT" || echo "no mangle rules"
+        ;;
+    watch)
+        echo "[iphone-uplink] watching for gateway $GW (ctrl-c to stop)"
+        while true; do sync; sleep 2; done
+        ;;
+    *) echo "Usage: $0 {start|stop|status|watch}"; exit 1 ;;
+esac
