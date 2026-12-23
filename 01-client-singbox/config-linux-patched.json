@@ -69,6 +69,21 @@
           "jahez.net"
         ],
         "server": "local-dns"
+      },
+      {
+        "domain_suffix": [
+          "youtube.com",
+          "googlevideo.com",
+          "ytimg.com",
+          "ggpht.com",
+          "googleapis.com",
+          "gstatic.com",
+          "google.com",
+          "doubleclick.net",
+          "snapchat.com",
+          "snapkit.com"
+        ],
+        "server": "local-dns"
       }
     ],
     "final": "cloudflare-doh",
